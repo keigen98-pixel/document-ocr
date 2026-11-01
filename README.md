@@ -10,6 +10,17 @@ Keunggulan:
 - **Portabel**: tidak perlu install. Copy folder `PDF-Tools` ke flashdisk/laptop lain lalu jalankan `PDF-Tools.exe`.
 - File asli tidak pernah ditimpa. Jika file hasil sudah ada, nama baru diberi akhiran `(2)`, `(3)`, dst.
 
+## Cara Download & Menjalankan (Windows)
+1. Buka halaman **[Releases](https://github.com/keigen98-pixel/document-ocr/releases/latest)**, lalu klik **`PDF-Tools-Portable.zip`** di bagian *Assets* untuk mengunduh
+   (atau langsung: [download ZIP](https://github.com/keigen98-pixel/document-ocr/releases/latest/download/PDF-Tools-Portable.zip)).
+2. Klik kanan file ZIP → **Extract All...** → pilih lokasi (mis. `D:\PDF-Tools`).
+   Jangan jalankan langsung dari dalam ZIP, karena aplikasi butuh folder `tessdata` di sampingnya.
+3. Buka folder hasil ekstrak, lalu klik dua kali **`PDF-Tools.exe`**.
+4. Jika muncul peringatan **"Windows protected your PC"** (SmartScreen), klik **More info** → **Run anyway**. Peringatan ini muncul karena aplikasi tidak memiliki sertifikat tanda tangan digital, bukan karena virus.
+5. Pilih tab **OCR** atau **Kompres PDF**, lalu ikuti langkah di bawah.
+
+Tidak perlu install Python atau program lain. Untuk menghapus aplikasi, cukup hapus foldernya.
+
 ## Tab OCR (PDF Searchable)
 1. Jalankan `PDF-Tools.exe` (tab OCR terbuka pertama).
 2. Klik **Tambah File...** — pilih satu atau banyak PDF / gambar (JPG, PNG, TIFF, BMP, WEBP).
