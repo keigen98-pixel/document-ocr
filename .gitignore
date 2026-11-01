@@ -1,0 +1,7 @@
+# Regenerable: recreate with build.bat
+.venv/
+build/
+dist/
+__pycache__/
+*.pyc
+graphify-out/cache/

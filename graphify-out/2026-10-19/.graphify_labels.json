@@ -1,0 +1,11 @@
+{
+  "0": "OCREngineTests",
+  "1": "ocr_app.py",
+  "2": "OCRApp",
+  "3": "ocr_pdf",
+  "4": "OCR-PDF Portable",
+  "5": "ocr_engine.py",
+  "6": "OCRError",
+  "7": "test_ocr_engine.py",
+  "8": "_detect_rotation"
+}

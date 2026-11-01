@@ -1,0 +1,32 @@
+{
+  "ocr_app.py": {
+    "mtime": 1792295610.7084959,
+    "seen": 1792296600.3547795,
+    "ast_hash": "54a68334c4970e6665ce755f59787eac",
+    "semantic_hash": ""
+  },
+  "ocr_engine.py": {
+    "mtime": 1792296746.5059748,
+    "seen": 1792296753.3131545,
+    "ast_hash": "6ba509d1d3ed44ef40f369f89a5dd8b2",
+    "semantic_hash": ""
+  },
+  "tests/test_ocr_engine.py": {
+    "mtime": 1792296635.9915452,
+    "seen": 1792296644.818271,
+    "ast_hash": "88a230f833f09b0a3fcdd19de4cd27d1",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1792296570.196444,
+    "seen": 1792296600.3547795,
+    "ast_hash": "bfdb796f06810b7d64f52484513d2b46",
+    "semantic_hash": ""
+  },
+  "requirements.txt": {
+    "mtime": 1792295379.6342678,
+    "seen": 1792296600.3547795,
+    "ast_hash": "336dbd537c067b2d6498481d338449bf",
+    "semantic_hash": ""
+  }
+}

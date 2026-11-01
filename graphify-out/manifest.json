@@ -1,0 +1,50 @@
+{
+  "ocr_engine.py": {
+    "mtime": 1792391410.5850449,
+    "seen": 1792392441.9594727,
+    "ast_hash": "074224b43e8b89d880259c4487bd0d8d",
+    "semantic_hash": ""
+  },
+  "tests/test_ocr_engine.py": {
+    "mtime": 1792391412.0218542,
+    "seen": 1792392441.9594727,
+    "ast_hash": "2866dee238fff1da7c77e2c58ab27751",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1792392022.7504406,
+    "seen": 1792392441.9594727,
+    "ast_hash": "11f1c7e86b91b89743340f43670a0f0e",
+    "semantic_hash": ""
+  },
+  "requirements.txt": {
+    "mtime": 1792295379.6342678,
+    "seen": 1792296600.3547795,
+    "ast_hash": "336dbd537c067b2d6498481d338449bf",
+    "semantic_hash": ""
+  },
+  "pdf_common.py": {
+    "mtime": 1792391382.948736,
+    "seen": 1792392441.9594727,
+    "ast_hash": "a03eb71f4c25d030c233eef4a5c1c3fe",
+    "semantic_hash": ""
+  },
+  "pdf_compress.py": {
+    "mtime": 1792391747.4643755,
+    "seen": 1792392441.9594727,
+    "ast_hash": "9e3987765918a79c0258007410d8c740",
+    "semantic_hash": ""
+  },
+  "pdf_tools_app.py": {
+    "mtime": 1792392325.7048326,
+    "seen": 1792392441.9594727,
+    "ast_hash": "1f0433055d25f7c30715ba5aea4da343",
+    "semantic_hash": ""
+  },
+  "tests/test_pdf_compress.py": {
+    "mtime": 1792391842.445745,
+    "seen": 1792392441.9594727,
+    "ast_hash": "57ad296048c9ca3e61c222844c25b852",
+    "semantic_hash": ""
+  }
+}
