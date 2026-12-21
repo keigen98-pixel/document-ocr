@@ -1,0 +1,29 @@
+[package]
+name = "file-tools"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+chrono = "0.4.46"
+csv = "1.4.0"
+eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "system_fonts", "glow"] }
+fast_image_resize = { version = "6.2.0", features = ["image"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+mozjpeg = "0.10.13"
+oxipng = "10.2.1"
+rayon = "1.12.0"
+regex = "1.13.2"
+rfd = "0.18.0"
+sha2 = "0.11.3"
+tempfile = "3.27.0"
+walkdir = "3.1.1"
+webp = "0.3.1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+[dev-dependencies]
+jpeg-encoder = "0.7.1"
+tempfile = "3.27.0"
