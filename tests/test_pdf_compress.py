@@ -95,6 +95,19 @@ class CompressTests(unittest.TestCase):
         self.assertFalse(os.path.exists(self.path("dua_kali.pdf")))
         self.assertEqual(self.leftovers(), [])
 
+    def test_overwrite_replaces_original_in_place(self):
+        source = self.path("foto.pdf")
+        self.make_photo_pdf(source)
+        before = os.path.getsize(source)
+
+        result = pdf_compress.compress_pdf(source, source, "high")
+
+        self.assertEqual(result["output"], source)
+        self.assertLess(os.path.getsize(source), before)
+        with pymupdf.open(source) as doc:
+            self.assertEqual(doc.page_count, 2)
+        self.assertEqual(os.listdir(self.temp_dir.name), ["foto.pdf"])
+
     def test_cancel_leaves_no_output(self):
         source = self.path("foto.pdf")
         self.make_photo_pdf(source)
@@ -127,8 +140,6 @@ class CompressTests(unittest.TestCase):
         with open(image, "wb") as f:
             f.write(b"\x89PNG")
 
-        with self.assertRaisesRegex(ValueError, "tidak boleh sama"):
-            pdf_compress.compress_pdf(source, source)
         with self.assertRaisesRegex(ValueError, "Hanya file PDF"):
             pdf_compress.compress_pdf(image, self.path("out.pdf"))
         with self.assertRaisesRegex(ValueError, "Level"):

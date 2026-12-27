@@ -10,7 +10,7 @@ import pymupdf
 
 from pdf_common import (
     InvalidInputError, OperationCancelled, check_input_exists,
-    check_not_same_file, commit_temp, discard_temp, open_as_pdf, output_path_for,
+    commit_temp, discard_temp, open_as_pdf, output_path_for,
     save_to_temp)
 
 # image: (DPI ambang, DPI target, kualitas JPEG) — None = gambar tidak diubah.
@@ -62,10 +62,10 @@ def compress_pdf(input_path, output_path, level="medium", progress_cb=None,
     """Kompres satu PDF. progress_cb(tahap_selesai, total_tahap, info).
 
     Hasil hanya disimpan bila lebih kecil dari aslinya; bila tidak,
-    `output` bernilai None dan file asli dibiarkan."""
+    `output` bernilai None dan file asli dibiarkan. `output_path` boleh sama
+    dengan `input_path` (timpa): file asli baru diganti setelah hasil selesai."""
     if level not in LEVELS:
         raise InvalidInputError(f"Level kompresi tidak dikenal: {level}")
-    check_not_same_file(input_path, output_path)
     check_input_exists(input_path)
     if os.path.splitext(input_path)[1].lower() != ".pdf":
         raise InvalidInputError("Hanya file PDF yang bisa dikompres.")

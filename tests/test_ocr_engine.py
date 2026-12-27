@@ -56,7 +56,7 @@ class OCREngineTests(unittest.TestCase):
         with pymupdf.open(output_path) as result_doc:
             self.assertIn("OCR TEST 12345", result_doc[0].get_text())
             self.assertEqual(result_doc.metadata["title"], "Test document")
-            self.assertEqual(result_doc.metadata["producer"], "PDF-Tools Portable")
+            self.assertEqual(result_doc.metadata["producer"], "File-Tools Portable")
 
     @unittest.skipUnless(
         os.path.isfile(os.path.join(ocr_engine.tessdata_dir(), "eng.traineddata")),

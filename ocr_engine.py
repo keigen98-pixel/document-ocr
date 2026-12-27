@@ -183,7 +183,7 @@ def ocr_pdf(input_path, output_path, languages=("ind", "eng"), dpi=300,
                 if progress_cb:
                     progress_cb(i + 1, total, info)
 
-            out.set_metadata({**(src.metadata or {}), "producer": "PDF-Tools Portable"})
+            out.set_metadata({**(src.metadata or {}), "producer": "File-Tools Portable"})
             atomic_save(out, output_path, garbage=3, deflate=True)
         finally:
             out.close()

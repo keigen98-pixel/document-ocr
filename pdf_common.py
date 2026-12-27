@@ -1,4 +1,4 @@
-"""Helper bersama untuk semua fitur PDF-Tools: error, buka file, simpan aman."""
+"""Helper bersama untuk semua fitur File-Tools: error, buka file, simpan aman."""
 import errno
 import os
 import tempfile
@@ -49,6 +49,17 @@ def unique_path(path):
     while os.path.exists(f"{base} ({n}){ext}"):
         n += 1
     return f"{base} ({n}){ext}"
+
+
+def find_files(folder, exts):
+    """Semua file berekstensi `exts` di `folder` dan subfoldernya, urut nama."""
+    found = []
+    for root, dirs, names in os.walk(folder):
+        dirs.sort()
+        found += [os.path.join(root, n) for n in sorted(names, key=str.lower)
+                  if os.path.splitext(n)[1].lower() in exts
+                  and not n.startswith(TEMP_PREFIX)]
+    return found
 
 
 def output_path_for(input_path, suffix, output_dir=None):
