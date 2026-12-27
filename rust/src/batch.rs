@@ -21,6 +21,32 @@ pub fn section<R>(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui
     .inner
 }
 
+/// Pasangan (input, output) tiap file. Nama hasil dipilih berurutan di sini, sebelum
+/// proses paralel, agar dua file bernama sama tidak pernah mendapat nama hasil yang sama.
+fn plan_jobs(
+    files: &[PathBuf],
+    roots: &HashMap<PathBuf, PathBuf>,
+    out_dir: Option<&Path>,
+    overwrite: bool,
+    output_path: fn(&Path, Option<&Path>) -> PathBuf,
+) -> Vec<(PathBuf, PathBuf)> {
+    let mut taken = HashSet::new();
+    files
+        .iter()
+        .map(|path| {
+            if overwrite {
+                return (path.clone(), path.clone());
+            }
+            // pertahankan struktur subfolder di folder hasil
+            let dest = match (out_dir, roots.get(path), path.parent()) {
+                (Some(d), Some(root), Some(parent)) => Some(d.join(parent.strip_prefix(root).unwrap_or(Path::new("")))),
+                (d, _, _) => d.map(Path::to_path_buf),
+            };
+            (path.clone(), unique_path(&output_path(path, dest.as_deref()), &mut taken))
+        })
+        .collect()
+}
+
 pub trait Feature: 'static {
     const FILE_TITLE: &'static str;
     const OPTIONS_TITLE: &'static str;
@@ -96,11 +122,8 @@ impl<F: Feature> BatchTab<F> {
 
     fn add_paths(&mut self, paths: impl IntoIterator<Item = PathBuf>) -> usize {
         let before = self.files.len();
-        for p in paths {
-            if !self.files.contains(&p) {
-                self.files.push(p);
-            }
-        }
+        let mut seen: HashSet<PathBuf> = self.files.iter().cloned().collect();
+        self.files.extend(paths.into_iter().filter(|p| seen.insert(p.clone())));
         self.files.len() - before
     }
 
@@ -129,11 +152,13 @@ impl<F: Feature> BatchTab<F> {
         });
 
         section(ui, F::FILE_TITLE, |ui| {
-            egui::ScrollArea::vertical().id_salt("files").max_height(110.0).auto_shrink([false, true]).show(ui, |ui| {
-                for (i, f) in self.files.iter().enumerate() {
+            // show_rows: hanya baris yang terlihat yang digambar (ribuan file tetap ringan)
+            let row_h = ui.text_style_height(&egui::TextStyle::Body) + ui.spacing().item_spacing.y;
+            egui::ScrollArea::vertical().id_salt("files").max_height(110.0).auto_shrink([false, true]).show_rows(ui, row_h, self.files.len(), |ui, range| {
+                for i in range {
                     let sel = self.selected.contains(&i);
                     // klik = pilih, klik lagi = batal pilih
-                    if ui.selectable_label(sel, f.display().to_string()).clicked() && !self.selected.remove(&i) {
+                    if ui.selectable_label(sel, self.files[i].display().to_string()).clicked() && !self.selected.remove(&i) {
                         self.selected.insert(i);
                     }
                 }
@@ -207,8 +232,9 @@ impl<F: Feature> BatchTab<F> {
         section(ui, "Proses", |ui| {
             ui.label(&self.status);
             ui.add(egui::ProgressBar::new(self.done as f32 / self.total.max(1) as f32).show_percentage());
-            egui::ScrollArea::vertical().id_salt("log").stick_to_bottom(true).auto_shrink(false).show(ui, |ui| {
-                for line in &self.log {
+            let row_h = ui.text_style_height(&egui::TextStyle::Body) + ui.spacing().item_spacing.y;
+            egui::ScrollArea::vertical().id_salt("log").stick_to_bottom(true).auto_shrink(false).show_rows(ui, row_h, self.log.len(), |ui, range| {
+                for line in &self.log[range] {
                     ui.label(line);
                 }
             });
@@ -248,7 +274,8 @@ impl<F: Feature> BatchTab<F> {
         self.status = "Memproses...".into();
         let (tx, rx) = channel();
         self.events = Some(rx);
-        let (files, roots, opts, cancel) = (self.files.clone(), self.roots.clone(), self.feature.opts(), self.cancel.clone());
+        let jobs = plan_jobs(&self.files, &self.roots, out_dir.as_deref(), overwrite, F::output_path);
+        let (opts, cancel) = (self.feature.opts(), self.cancel.clone());
 
         std::thread::spawn(move || {
             let send = |e| {
@@ -257,7 +284,7 @@ impl<F: Feature> BatchTab<F> {
             };
             let (ok, failed, skipped) = (AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0));
             // Gambar diproses paralel di semua core; urutan log mengikuti selesainya file.
-            files.par_iter().for_each(|path| {
+            jobs.par_iter().for_each(|(path, output)| {
                 if cancel.load(Ordering::Relaxed) {
                     return;
                 }
@@ -272,15 +299,9 @@ impl<F: Feature> BatchTab<F> {
                         }
                     }
                 }
-                // pertahankan struktur subfolder di folder hasil
-                let dest = match (&out_dir, roots.get(path), path.parent()) {
-                    (Some(d), Some(root), Some(parent)) => Some(d.join(parent.strip_prefix(root).unwrap_or(Path::new("")))),
-                    (d, _, _) => d.clone(),
-                };
-                let output = if overwrite { path.clone() } else { unique_path(&F::output_path(path, dest.as_deref())) };
                 let t0 = Instant::now();
                 // panic di satu file tidak boleh menghentikan batch / membuat UI macet
-                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| F::run_one(path, &output, &opts)))
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| F::run_one(path, output, &opts)))
                     .unwrap_or_else(|_| Err("Kesalahan tak terduga saat memproses file ini.".into()));
                 match result {
                     Ok(detail) => {
@@ -337,5 +358,34 @@ impl<F: Feature> BatchTab<F> {
         } else {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn out(input: &Path, dir: Option<&Path>) -> PathBuf {
+        crate::images::default_output_path(input, dir)
+    }
+
+    #[test]
+    fn same_names_from_different_folders_get_distinct_outputs() {
+        let dir = tempfile::tempdir().unwrap();
+        let (hp1, hp2, hasil) = (dir.path().join("HP1"), dir.path().join("HP2"), dir.path().join("hasil"));
+        let files = vec![hp1.join("IMG_0001.JPG"), hp2.join("img_0001.jpg"), hp2.join("sub").join("IMG_0001.JPG")];
+        let roots: HashMap<_, _> = [(files[0].clone(), hp1.clone()), (files[1].clone(), hp2.clone()), (files[2].clone(), hp2.clone())].into();
+
+        let jobs = plan_jobs(&files, &roots, Some(&hasil), false, out);
+
+        let outputs: Vec<_> = jobs.iter().map(|(_, o)| o.strip_prefix(&hasil).unwrap().to_string_lossy().replace('\\', "/")).collect();
+        // file 1 & 2 sama-sama di akar folder (nama beda huruf besar-kecil = file sama di Windows)
+        assert_eq!(outputs, ["IMG_0001_kompres.JPG", "img_0001_kompres (2).jpg", "sub/IMG_0001_kompres.JPG"]);
+    }
+
+    #[test]
+    fn overwrite_keeps_input_as_output() {
+        let files = vec![PathBuf::from("a.jpg")];
+        assert_eq!(plan_jobs(&files, &HashMap::new(), None, true, out), [(files[0].clone(), files[0].clone())]);
     }
 }

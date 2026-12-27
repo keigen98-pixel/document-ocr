@@ -201,8 +201,12 @@ pub fn order_group(group: &[PathBuf], rule: KeepRule) -> io::Result<Vec<PathBuf>
 
 fn move_file(from: &Path, to: &Path) -> io::Result<()> {
     if let Err(e) = fs::rename(from, to) {
-        // beda drive: salin lalu hapus; bila asli tak bisa dihapus, buang salinannya
-        fs::copy(from, to).map_err(|_| e)?;
+        // beda drive: salin lalu hapus; bila salin gagal di tengah atau asli tak bisa
+        // dihapus, buang salinannya (asli tetap utuh)
+        if fs::copy(from, to).is_err() {
+            let _ = fs::remove_file(to);
+            return Err(e);
+        }
         if let Err(e) = fs::remove_file(from) {
             let _ = fs::remove_file(to);
             return Err(e);
@@ -230,11 +234,12 @@ pub fn move_duplicates(
         w.write_record(["lokasi_asli", "lokasi_baru"])?;
     }
     let (mut moved, mut errors) = (0, Vec::new());
+    let mut taken = std::collections::HashSet::new();
     for p in groups.iter().flat_map(|g| g.iter().skip(1)) {
         let root = &roots[p];
         let rel = p.strip_prefix(root).unwrap_or(p);
         let base = root.file_name().map(|n| n.to_os_string()).unwrap_or_else(|| "drive".into());
-        let target = unique_path(&dest.join(base).join(rel));
+        let target = unique_path(&dest.join(base).join(rel), &mut taken);
         let res = target.parent().map_or(Ok(()), fs::create_dir_all).and_then(|_| move_file(p, &target));
         if let Err(e) = res {
             errors.push((p.clone(), e.to_string()));

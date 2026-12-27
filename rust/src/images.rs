@@ -62,6 +62,19 @@ pub fn default_output_path(input: &Path, out_dir: Option<&Path>) -> PathBuf {
     out_dir.unwrap_or(input.parent().unwrap_or(Path::new(""))).join(format!("{stem}_kompres{ext}"))
 }
 
+/// Tulis profil ICC sebagai segmen APP2. Pengganti `write_icc_profile` mozjpeg 0.10,
+/// yang menomori segmen mulai 0 sehingga ICC-nya dianggap rusak oleh pembaca yang patuh
+/// standar (nomor wajib mulai 1).
+fn write_icc<W: std::io::Write>(c: &mut mozjpeg::compress::CompressStarted<W>, icc: &[u8]) {
+    let chunks: Vec<_> = icc.chunks(65519).collect(); // 65533 maks isi marker - 14 byte header
+    for (i, chunk) in chunks.iter().enumerate() {
+        let mut buf = b"ICC_PROFILE\0".to_vec();
+        buf.extend([i as u8 + 1, chunks.len() as u8]);
+        buf.extend_from_slice(chunk);
+        c.write_marker(mozjpeg::Marker::APP(2), &buf);
+    }
+}
+
 fn encode_jpeg(img: &DynamicImage, quality: u8, icc: Option<&[u8]>) -> Result<Vec<u8>, String> {
     // JPEG tidak punya transparansi; 16-bit diturunkan ke 8-bit
     let (data, space) = match img {
@@ -78,7 +91,7 @@ fn encode_jpeg(img: &DynamicImage, quality: u8, icc: Option<&[u8]>) -> Result<Ve
         c.set_optimize_coding(true);
         let mut started = c.start_compress(Vec::new())?;
         if let Some(icc) = icc {
-            started.write_icc_profile(icc);
+            write_icc(&mut started, icc);
         }
         started.write_scanlines(&data)?;
         started.finish()
@@ -89,6 +102,14 @@ fn encode_jpeg(img: &DynamicImage, quality: u8, icc: Option<&[u8]>) -> Result<Ve
 
 fn encode(img: &DynamicImage, fmt: ImageFormat, quality: u8, icc: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
     let (w, h) = (img.width(), img.height());
+    // Profil ICC hanya disimpan bila ruang warnanya (byte 16..20 header ICC) cocok dengan
+    // data keluaran: JPEG CMYK didekode jadi RGB, abu-abu+alpha jadi RGB di JPEG.
+    let gray = match fmt {
+        ImageFormat::Jpeg => matches!(img, DynamicImage::ImageLuma8(_)),
+        _ => matches!(img, DynamicImage::ImageLuma8(_) | DynamicImage::ImageLumaA8(_)),
+    };
+    let space: &[u8] = if gray { b"GRAY" } else { b"RGB " };
+    let icc = icc.filter(|p| p.get(16..20) == Some(space));
     match fmt {
         ImageFormat::Jpeg => encode_jpeg(img, quality, icc.as_deref()),
         ImageFormat::Png => {
@@ -201,6 +222,57 @@ mod tests {
         fs::write(path, out).unwrap();
     }
 
+    /// JPEG kualitas 100 dengan profil ICC / segmen EXIF (APP1) opsional.
+    fn jpeg_fixture(data: &[u8], w: usize, h: usize, space: mozjpeg::ColorSpace, icc: Option<&[u8]>, exif: Option<&[u8]>) -> Vec<u8> {
+        let mut c = mozjpeg::Compress::new(space);
+        c.set_size(w, h);
+        c.set_quality(100.0);
+        let mut s = c.start_compress(Vec::new()).unwrap();
+        if let Some(exif) = exif {
+            s.write_marker(mozjpeg::Marker::APP(1), exif);
+        }
+        if let Some(icc) = icc {
+            write_icc(&mut s, icc);
+        }
+        s.write_scanlines(data).unwrap();
+        s.finish().unwrap()
+    }
+
+    /// Header ICC minimal (128 byte) dengan ruang warna `space`.
+    fn fake_icc(space: &[u8; 4]) -> Vec<u8> {
+        let mut p = vec![0u8; 128];
+        p[3] = 128;
+        p[12..16].copy_from_slice(b"mntr");
+        p[16..20].copy_from_slice(space);
+        p[20..24].copy_from_slice(b"XYZ ");
+        p[36..40].copy_from_slice(b"acsp");
+        p
+    }
+
+    fn has_icc(bytes: &[u8]) -> bool {
+        bytes.windows(12).any(|w| w == b"ICC_PROFILE\0")
+    }
+
+    #[test]
+    fn icc_kept_only_when_color_space_matches() {
+        let dir = tempfile::tempdir().unwrap();
+        // JPEG CMYK + profil CMYK → didekode jadi RGB, profil CMYK harus dibuang
+        let cmyk = dir.path().join("cetak.jpg");
+        let px: Vec<u8> = noise(800, 600, true).to_rgba8().into_raw();
+        fs::write(&cmyk, jpeg_fixture(&px, 800, 600, mozjpeg::ColorSpace::JCS_CMYK, Some(&fake_icc(b"CMYK")), None)).unwrap();
+        // JPEG RGB + profil RGB → profil tetap ikut
+        let rgb = dir.path().join("foto.jpg");
+        let px = noise(800, 600, false).to_rgb8().into_raw();
+        fs::write(&rgb, jpeg_fixture(&px, 800, 600, mozjpeg::ColorSpace::JCS_EXT_RGB, Some(&fake_icc(b"RGB ")), None)).unwrap();
+
+        for (src, keep) in [(&cmyk, false), (&rgb, true)] {
+            assert!(has_icc(&fs::read(src).unwrap()));
+            let r = compress_image(src, src, Level::Low).unwrap();
+            assert!(r.output.is_some());
+            assert_eq!(has_icc(&fs::read(src).unwrap()), keep, "{}", src.display());
+        }
+    }
+
     fn leftovers(dir: &Path) -> usize {
         fs::read_dir(dir).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with(TEMP_PREFIX)).count()
     }
@@ -300,13 +372,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let src = dir.path().join("hp.jpg");
         // TIFF little-endian, 1 entri IFD: Orientation (0x0112) = 6 → putar 90° saat ditampilkan
-        let exif: &[u8] = &[b'I', b'I', 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0];
+        let exif: &[u8] = b"Exif\0\0II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
         let img = noise(400, 200, false).to_rgb8();
-        let mut out = Vec::new();
-        let mut enc = jpeg_encoder::Encoder::new(&mut out, 100);
-        enc.add_exif_metadata(exif).unwrap();
-        enc.encode(&img, 400, 200, jpeg_encoder::ColorType::Rgb).unwrap();
-        fs::write(&src, out).unwrap();
+        fs::write(&src, jpeg_fixture(&img, 400, 200, mozjpeg::ColorSpace::JCS_EXT_RGB, None, Some(exif))).unwrap();
 
         compress_image(&src, &src, Level::Low).unwrap();
 

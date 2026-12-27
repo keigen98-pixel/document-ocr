@@ -1,5 +1,6 @@
 //! Helper bersama semua fitur (port dari `pdf_common.py`).
 
+use std::collections::HashSet;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -15,17 +16,18 @@ pub fn format_size(n: u64) -> String {
     }
 }
 
-/// Tambahkan (2), (3), ... bila file sudah ada agar tidak menimpa.
-pub fn unique_path(path: &Path) -> PathBuf {
-    if !path.exists() {
-        return path.to_path_buf();
-    }
+/// Tambahkan (2), (3), ... bila file sudah ada atau namanya sudah dipesan di `taken`
+/// agar tidak menimpa. Nama terpilih ikut dicatat di `taken` (huruf kecil: nama file
+/// Windows tidak peka besar-kecil), jadi file yang diproses paralel tidak bisa bentrok.
+pub fn unique_path(path: &Path, taken: &mut HashSet<String>) -> PathBuf {
     let stem = path.file_stem().unwrap_or_default().to_string_lossy();
     let ext = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
-    (2..)
-        .map(|n| path.with_file_name(format!("{stem} ({n}){ext}")))
-        .find(|p| !p.exists())
-        .unwrap()
+    let chosen = std::iter::once(path.to_path_buf())
+        .chain((2..).map(|n| path.with_file_name(format!("{stem} ({n}){ext}"))))
+        .find(|p| !p.exists() && !taken.contains(&p.to_string_lossy().to_lowercase()))
+        .unwrap();
+    taken.insert(chosen.to_string_lossy().to_lowercase());
+    chosen
 }
 
 pub fn ext_of(p: &Path) -> String {
